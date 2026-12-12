@@ -1,0 +1,27 @@
+name: macOS verification
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run isolated tests
+        run: |
+          swift build -c debug -j 4
+          scripts/package.sh
+          python3 -B -m unittest discover -s Tests -v
+      - name: Unpack and check the downloadable preview
+        run: |
+          ditto -x -k dist/TailClear-*-macos-arm64.zip "$RUNNER_TEMP/release"
+          export TAILCLEAR_STAGE="$RUNNER_TEMP/release/TailClear"
+          export AGENTREAP_TEST_BIN="$TAILCLEAR_STAGE/TailClear.app/Contents/MacOS/AgentReap"
+          codesign --verify --strict "$TAILCLEAR_STAGE/TailClear.app"
+          "$AGENTREAP_TEST_BIN" --native-selftest
+          python3 -B -m unittest discover -s Tests -p test_distribution.py -v
+          python3 -B -m unittest discover -s Tests -p test_runtime.py -v
