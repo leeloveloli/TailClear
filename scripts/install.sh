@@ -11,7 +11,9 @@ legacy_app="$target_root/AgentReap.app"
 [[ -x "$source_app/Contents/MacOS/AgentReap" ]] || { echo 'Application missing';exit 2; }
 codesign --verify --strict "$source_app"
 if [[ "${1:-}" != --locked ]]; then
-  exec "$source_app/Contents/MacOS/AgentReap" --maintenance "$0"
+  "$source_app/Contents/MacOS/AgentReap" --maintenance "$0"
+  if [[ "${AGENTREAP_SKIP_SERVICE:-0}" != 1 ]]; then open "$target_app"; fi
+  exit 0
 fi
 "$source_app/Contents/MacOS/AgentReap" --native-selftest
 # Check the records with the new reader, including upgrades from older previews.
@@ -126,6 +128,5 @@ if [[ "${AGENTREAP_SKIP_SERVICE:-0}" != 1 ]]; then
     sleep 1
   done
   [[ "$ready" = 1 ]] || echo 'Installed, but system background protection is not ready. Open the app and finish authorization.'
-  open "$target_app"
 fi
 printf 'Installed: %s\nBackup: %s\n' "$target_app" "$backup"

@@ -47,6 +47,14 @@ struct CheckupItem: Codable, Identifiable, Hashable {
     var name: String
     var displayName: String
     var sanitizedPath: String
+    // Only the local confirmation flow needs the original executable path.
+    var executablePath: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case id, pid, birth, boot, ppid, name, displayName, sanitizedPath, bucket, confidence
+        case toolID, toolName, cpuPercent, memoryBytes, elapsedSeconds, listeningPorts, hasEstablishedConn
+        case holdsSleepLock, isOrphan, isHeadlessBrowser, isScreenCapture, duplicateCount, whatIsIt
+        case whySuspect, riskLevel, riskAdvice, suggestedKeyword, canSelectToClose
+    }
     var bucket: CheckupBucket
     var confidence: ConfidenceLevel
     var toolID: String?
@@ -155,7 +163,7 @@ enum ProcessGuard {
         pid: Int32,
         expectedBirth: UInt64,
         expectedBoot: String,
-        expectedBaseName: String,
+        expectedPath: String?,
         isAuto: Bool,
         config: RulesConfig,
         snapshot: [NativeProc]? = nil
@@ -165,7 +173,7 @@ enum ProcessGuard {
         guard ar_birth(pid) == expectedBirth else { return "进程身份已变更或已退出" }
         guard let curPath = ProcessTable.exePath(pid) else { return "无法核验当前进程映像" }
         let curBase = (curPath as NSString).lastPathComponent
-        guard curBase == expectedBaseName else { return "进程已通过 exec 切换映像，已跳过" }
+        guard curPath == expectedPath else { return "进程已通过 exec 切换映像，已跳过" }
 
         guard let snap = snapshot ?? NativeProcesses.snapshotChecked(),
               snap.contains(where: { $0.pid == pid && $0.birth == expectedBirth && $0.path == curPath }) else {
@@ -397,7 +405,7 @@ enum HealthScanner {
                 if interestingNormal || isIgnored {
                     normalProtected.append(CheckupItem(
                         id: key, pid: p.pid, birth: p.birth, boot: NativeProcesses.boot, ppid: p.parent,
-                        name: base, displayName: displayName, sanitizedPath: sanitizedPath,
+                        name: base, displayName: displayName, sanitizedPath: sanitizedPath, executablePath: p.path,
                         bucket: .normalProtected, confidence: .protected,
                         toolID: ownerTool?.0, toolName: ownerTool?.1,
                         cpuPercent: cpu, memoryBytes: p.rss, elapsedSeconds: elapsedSec,
@@ -419,7 +427,7 @@ enum HealthScanner {
                 if directTool != nil || p.rss >= 200 * 1024 * 1024 || cpu >= 20 {
                     normalProtected.append(CheckupItem(
                         id: key, pid: p.pid, birth: p.birth, boot: NativeProcesses.boot, ppid: p.parent,
-                        name: base, displayName: displayName, sanitizedPath: sanitizedPath,
+                        name: base, displayName: displayName, sanitizedPath: sanitizedPath, executablePath: p.path,
                         bucket: .normalProtected, confidence: .protected,
                         toolID: tool.0, toolName: tool.1,
                         cpuPercent: cpu, memoryBytes: p.rss, elapsedSeconds: elapsedSec,
@@ -457,7 +465,7 @@ enum HealthScanner {
                     )
                     aiSuspects.append(CheckupItem(
                         id: key, pid: p.pid, birth: p.birth, boot: NativeProcesses.boot, ppid: p.parent,
-                        name: base, displayName: displayName, sanitizedPath: sanitizedPath,
+                        name: base, displayName: displayName, sanitizedPath: sanitizedPath, executablePath: p.path,
                         bucket: .aiSuspect, confidence: isConfirmed ? .confirmed : .suspected,
                         toolID: ownerTool?.0, toolName: ownerTool?.1 ?? "未知 AI 工具",
                         cpuPercent: cpu, memoryBytes: p.rss, elapsedSeconds: elapsedSec,
@@ -474,7 +482,7 @@ enum HealthScanner {
                 if directTool != nil || p.rss >= 250 * 1024 * 1024 {
                     normalProtected.append(CheckupItem(
                         id: key, pid: p.pid, birth: p.birth, boot: NativeProcesses.boot, ppid: p.parent,
-                        name: base, displayName: displayName, sanitizedPath: sanitizedPath,
+                        name: base, displayName: displayName, sanitizedPath: sanitizedPath, executablePath: p.path,
                         bucket: .normalProtected, confidence: .protected,
                         toolID: ownerTool?.0, toolName: ownerTool?.1,
                         cpuPercent: cpu, memoryBytes: p.rss, elapsedSeconds: elapsedSec,
@@ -507,7 +515,7 @@ enum HealthScanner {
                 )
                 nonAIHighDrain.append(CheckupItem(
                     id: key, pid: p.pid, birth: p.birth, boot: NativeProcesses.boot, ppid: p.parent,
-                    name: base, displayName: displayName, sanitizedPath: sanitizedPath,
+                    name: base, displayName: displayName, sanitizedPath: sanitizedPath, executablePath: p.path,
                     bucket: .nonAIHighDrain, confidence: .suspected,
                     toolID: nil, toolName: nil,
                     cpuPercent: cpu, memoryBytes: p.rss, elapsedSeconds: elapsedSec,
@@ -703,14 +711,14 @@ enum HealthScanner {
 
             if let refused = ProcessGuard.refusalReason(
                 pid: item.pid, expectedBirth: item.birth, expectedBoot: item.boot,
-                expectedBaseName: item.name, isAuto: false, config: config
+                expectedPath: item.executablePath, isAuto: false, config: config
             ) {
                 results.append(CloseOutcome(id: item.id, pid: item.pid, displayName: item.displayName, exited: false, forcedKill: false, memoryBytes: 0, message: refused))
                 RuleStore.appendLog(ActionLogEntry(source: source, ruleName: ruleName, processName: item.name, pid: item.pid, toolName: item.toolName, memoryBytes: 0, outcome: "安全跳过", detail: refused))
                 continue
             }
 
-            guard identity.alive else {
+            guard ProcessTable.exePath(item.pid) == item.executablePath, identity.alive else {
                 results.append(CloseOutcome(id: item.id, pid: item.pid, displayName: item.displayName, exited: false, forcedKill: false, memoryBytes: 0, message: "进程已变化，未发出退出请求"))
                 continue
             }
@@ -729,13 +737,13 @@ enum HealthScanner {
             if identity.alive && allowForceKill {
                 if let refusedBeforeKill = ProcessGuard.refusalReason(
                     pid: item.pid, expectedBirth: item.birth, expectedBoot: item.boot,
-                    expectedBaseName: item.name, isAuto: false, config: config
+                    expectedPath: item.executablePath, isAuto: false, config: config
                 ) {
                     results.append(CloseOutcome(id: item.id, pid: item.pid, displayName: item.displayName, exited: false, forcedKill: false, memoryBytes: 0, message: "升级强杀前复核未通过：\(refusedBeforeKill)"))
                     RuleStore.appendLog(ActionLogEntry(source: source, ruleName: ruleName, processName: item.name, pid: item.pid, toolName: item.toolName, memoryBytes: 0, outcome: "安全跳过", detail: refusedBeforeKill))
                     continue
                 }
-                let rcKill = identity.alive ? kill(item.pid, SIGKILL) : -1
+                let rcKill = ProcessTable.exePath(item.pid) == item.executablePath && identity.alive ? kill(item.pid, SIGKILL) : -1
                 if rcKill == 0 {
                     forced = true
                     let killDeadline = ar_clock_ns() + 1_200_000_000

@@ -618,7 +618,7 @@ enum GuardService {
     ) {
         if let refused = ProcessGuard.refusalReason(
             pid: proc.pid, expectedBirth: proc.birth, expectedBoot: NativeProcesses.boot,
-            expectedBaseName: baseName, isAuto: true, config: config, snapshot: snapshot
+            expectedPath: proc.path, isAuto: true, config: config, snapshot: snapshot
         ) {
             RuleStore.appendLog(ActionLogEntry(
                 source: source, ruleName: ruleName, processName: baseName, pid: proc.pid,

@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Darwin
 import ProcessNative
 import ServiceManagement
@@ -93,6 +94,21 @@ enum NativeCLI {
             case "--maintenance":
                 guard args.count == 2 else { return 2 }
                 let status = try TaskStore.lock("maintenance", nonblocking: true) {
+                    // Older previews do not hold the shared maintenance lock while the UI runs.
+                    let root = ProcessInfo.processInfo.environment["AGENTREAP_INSTALL_ROOT"]
+                        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
+                    let targets = ["TailClear.app", "AgentReap.app"].map {
+                        URL(fileURLWithPath: root).appendingPathComponent($0).resolvingSymlinksInPath().path
+                    }
+                    let running = NSRunningApplication.runningApplications(withBundleIdentifier: "local.agentreap.app")
+                    if running.contains(where: { app in
+                        guard app.processIdentifier != getpid(), !app.isTerminated, app.activationPolicy != .prohibited,
+                              let url = app.bundleURL else { return false }
+                        return targets.contains(url.resolvingSymlinksInPath().path)
+                    }) {
+                        fputs("Quit TailClear from the menu bar before updating or uninstalling.\n", stderr)
+                        return Int32(4)
+                    }
                     let script = Process()
                     script.executableURL = URL(fileURLWithPath: "/bin/bash")
                     script.arguments = [args[1], "--locked"]
@@ -101,7 +117,7 @@ enum NativeCLI {
                     return script.terminationStatus
                 }
                 guard let status else {
-                    fputs("TailClear: a task is starting or another installation is running. Try again.\n", stderr)
+                    fputs("TailClear: quit TailClear from the menu bar and wait for any installation or task startup to finish.\n", stderr)
                     return 4
                 }
                 return status

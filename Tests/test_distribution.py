@@ -72,6 +72,28 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(holder.returncode, 0)
         self.assertEqual(self.call("Uninstall.command").returncode, 0)
 
+    def test_missing_bundle_uninstall_restores_original_entry(self):
+        original = self.base / "bin/ai-task"
+        original.parent.mkdir()
+        original.write_text("original")
+        self.assertEqual(self.call("Install.command").returncode, 0)
+        self.bin.parents[2].rename(self.base / "moved.app")
+        result = self.call("Uninstall.command")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(original.read_text(), "original")
+        self.assertFalse((self.base / "bin/agentreap-native").is_symlink())
+        self.assertTrue((self.base / "moved.app").exists())
+
+    def test_running_ui_holds_shared_lock_until_quit(self):
+        import fcntl
+        self.assertEqual(self.call("Install.command").returncode, 0)
+        with (self.base / "data/locks/maintenance.lock").open("a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_SH)
+            for action in ("Install.command", "Uninstall.command"):
+                self.assertEqual(self.call(action).returncode, 4)
+                self.assertTrue(self.bin.exists())
+        self.assertEqual(self.call("Uninstall.command").returncode, 0)
+
     def test_failed_uninstall_restores_both_launchers_and_app(self):
         self.assertEqual(self.call("Install.command").returncode, 0)
         tools = self.base / "tools"

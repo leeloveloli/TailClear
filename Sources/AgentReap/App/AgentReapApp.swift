@@ -20,7 +20,15 @@ enum Entry {
             fputs(NativeCLI.help + "\n", stderr)
             exit(2)
         }
-        AgentReapApp.main()
+        do {
+            let _: Void? = try TaskStore.lock("maintenance", nonblocking: true, shared: true) {
+                AgentReapApp.main()
+            }
+            fputs("TailClear: installation or removal in progress.\n", stderr)
+        } catch {
+            fputs("TailClear: cannot open local data directory.\n", stderr)
+        }
+        exit(2)
     }
 }
 

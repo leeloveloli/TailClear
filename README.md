@@ -42,7 +42,7 @@ ai-task checkup --fast
 
 ## 更新与卸载
 
-运行新版本的 `Install.command` 即可更新。卸载时运行同一安装包中的 `Uninstall.command`。有任务在运行或记录无法读取时，操作会暂停。先查看 `ai-task doctor`，等任务结束或处理损坏的记录。
+更新和卸载前，请从菜单栏退出清尾，关闭窗口会保留菜单栏进程。运行新版本的 `Install.command` 即可更新。卸载时运行同一安装包中的 `Uninstall.command`。有任务在运行或记录无法读取时，操作会暂停。先查看 `ai-task doctor`，等任务结束或处理损坏的记录。
 
 安装器会备份旧应用和同名命令。卸载会恢复安装前的命令，保留用户后来替换的命令、任务记录和备份。旧版 AgentReap 与清尾使用同一份本机数据，请勿并排安装。
 
@@ -62,7 +62,7 @@ python3 -B -m unittest discover -s Tests -v
 
 TailClear is a native Swift and C utility for Apple Silicon Macs running macOS 14 or later. Wrap a temporary command with `ai-task run --timeout 60 -- COMMAND` to track it and clean up identifiable descendants when it exits or times out. The app has a Chinese interface. It can also inspect local projects, ports and resource use.
 
-Download the [preview](https://github.com/leeloveloli/TailClear/releases) and run `Install.command` from the extracted directory. The preview is ad hoc signed and has no Apple notarization. To build locally with Swift 6, run `scripts/package.sh` and open `dist/TailClear`. Run `~/.local/bin/ai-task --help` for usage. Use `Uninstall.command` to remove the app and restore previous launchers. Local records and backups remain under `~/Library/Application Support/AgentReap`.
+Download the [preview](https://github.com/leeloveloli/TailClear/releases) and run `Install.command` from the extracted directory. The preview is ad hoc signed and has no Apple notarization. To build locally with Swift 6, run `scripts/package.sh` and open `dist/TailClear`. Run `~/.local/bin/ai-task --help` for usage. Quit TailClear from the menu bar before upgrading or uninstalling. Use `Uninstall.command` to remove the app and restore previous launchers. Local records and backups remain under `~/Library/Application Support/AgentReap`.
 
 Automatic rules for unmanaged processes are off on a fresh install. Processes that drop inherited markers or start through another application may escape tracking. Check the summary before sharing it with an external AI tool.
 

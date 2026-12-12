@@ -47,6 +47,7 @@ class V2HealthTests(unittest.TestCase):
         for key in ('aiSuspects', 'nonAIHighDrain', 'normalProtected', 'summaryText'):
             self.assertIn(key, data)
         self.assertFalse(data['rulesCorrupted'])
+        self.assertNotIn('"executablePath"', r.stdout)
         for forbidden in ('reclaimableDisk', 'junkBytes', 'worktrees', 'spaceLens'):
             self.assertNotIn(forbidden, data)
         for bucket in ('aiSuspects', 'nonAIHighDrain', 'normalProtected'):

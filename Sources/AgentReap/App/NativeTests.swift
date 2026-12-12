@@ -10,6 +10,12 @@ enum NativeTests {
         guard var row = own, row.birth == me.birth else { return 1 }
         let lease = TaskLease(id: UUID().uuidString, token: String(repeating: "A", count: 64),
                               label: "selftest", cwd: "/", owner: me, child: me)
+        guard let path = ProcessTable.exePath(me.pid) else { return 1 }
+        let changed = ProcessGuard.refusalReason(
+            pid: me.pid, expectedBirth: me.birth, expectedBoot: me.boot,
+            expectedPath: "/other/" + PathName.lastComponent(path), isAuto: false, config: RulesConfig()
+        )
+        guard changed?.contains("切换映像") == true else { return 1 }
         row.tokenReadable = false
         guard !TaskCollector.scanComplete(lease, [row]) else { return 1 }
         print("native selftest OK");return 0
