@@ -1,5 +1,5 @@
 """Tests for AgentReap v2: auto-discovery, lineage redlines, sleep reset, fail-closed rules, daemon safety & checkup."""
-import json, os, signal, subprocess, sys, tempfile, time, unittest
+import json, os, shutil, signal, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from test_runtime import BIN, alive
 
@@ -57,11 +57,23 @@ class V2HealthTests(unittest.TestCase):
                 self.assertTrue(item['riskAdvice'].strip())
 
     def test_03_tools_json_discovers_local_ai_tools(self):
+        # A clean Mac may have no installed AI tools. Give the scanner one unique local process.
+        name = f"WindsurfFixture{os.getpid()}"
+        binary = self.base / (name + ".app") / "Contents/MacOS/Fixture"
+        binary.parent.mkdir(parents=True)
+        shutil.copy(BIN, binary)
+        fixture = subprocess.Popen([str(binary), "--mcp"], env=self.env, stdin=subprocess.PIPE)
+        self.procs.append(fixture)
         r = subprocess.run([str(BIN), 'tools', '--json'], env=self.env, capture_output=True, text=True, timeout=15)
         self.assertEqual(r.returncode, 0, r.stderr)
         tools = json.loads(r.stdout)
         self.assertIsInstance(tools, list)
-        self.assertGreater(len(tools), 0)
+        self.assertIsNone(fixture.poll())
+        matches = [tool for tool in tools if tool["id"] == "discovered:" + name.lower()]
+        self.assertEqual(len(matches), 1)
+        self.assertTrue(matches[0]["running"])
+        self.assertTrue(matches[0]["discoveredDynamically"])
+        self.assertEqual(matches[0]["processCount"], 1)
         for t in tools:
             self.assertIn('id', t)
             self.assertIn('enabled', t)
